@@ -1,16 +1,23 @@
 name: flutter_demo
-description: 环信 UIKit Flutter Demo
+description: 环信 UIKit 5.x Flutter Demo（集成 emkit 与 server-demo）
 publish_to: none
-version: 1.0.0+1
+version: 0.1.0+1
+
 environment:
-  sdk: '>=3.3.0 <4.0.0'
-  flutter: '>=3.3.0'
+  sdk: '>=3.9.2 <4.0.0'
+  flutter: '>=3.24.0'
+
 dependencies:
   flutter:
     sdk: flutter
   im_flutter_sdk: ^5.1.0
+  emkit:
+    path: ../easemob-uikit-flutter5.x/emkit
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^5.0.0
+
 flutter:
   uses-material-design: true
