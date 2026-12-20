@@ -1,5 +1,17 @@
 # 更新日志（CHANGELOG）
 
+## 0.2.1 - 2026-12-20
+
+- **修改人**：Flutter 端测试与研发（Antigravity）
+- **修改版本**：`0.2.1+3`（由 `0.2.0+2` 升级）
+- **修改内容**：
+  1. **修复小屏设备登录页键盘遮挡与 SnackBar 遮挡底部输入栏**：
+     - `DemoLoginPage` 滚动容器新增 `ScrollViewKeyboardDismissBehavior.onDrag` 并优化上下内边距，改善 iPhone 13 mini 等小屏设备弹出键盘后的按钮可达性。
+     - 统一宿主 `SnackBar` 为悬浮式（`SnackBarBehavior.floating`，持续 2 秒并在新提示弹出前清理旧提示），避免遮挡聊天页底部输入框与 `+` 按钮；补充监听 `EventNames.featureCustom` 给出中文提示，避免未接入原生选择器时点击无反馈。
+  2. **新增全量真实模拟器端到端集成测试（`integration_test/full_e2e_test.dart`）**：
+     - 接入 `integration_test`，覆盖登录/注册分段切换、密码显隐、真实登录 `e2e_web_a`、底部三 Tab 切换、通讯录真模糊搜索 `e2e_web`、单聊 `+` 4×2 面板逐项点击、7 类消息与真实附件（`image.jpg`、`voice.mp3`、`video.mp4`、`README.md`、位置、名片、文本）真实上传发送、长按消息菜单、建群→群发→解散、我的页修改个人签名与退出登录二次确认弹窗。
+  3. **测试与构建验证**：通过 `flutter analyze`、`flutter test`、iOS 模拟器 `integration_test/full_e2e_test.dart` 全量 PASS 与 `flutter build ios --simulator --no-codesign`。
+
 ## 0.2.0 - 2026-12-20
 
 - **修改人**：Flutter 端研发（Antigravity）

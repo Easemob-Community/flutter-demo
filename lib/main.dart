@@ -44,19 +44,41 @@ Future<void> main() async {
   );
 
   // 4. 宿主统一处理 kit 抛出的后续期功能提示与反馈事件（kit 不直接弹 Toast）
+  void showDemoSnackBar(String text) {
+    final messenger = appMessengerKey.currentState;
+    messenger?.clearSnackBars();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   EmKit.instance.events.on(EventNames.featureUnavailable, (event) {
     final payload = event.payload as FeatureUnavailablePayload?;
-    appMessengerKey.currentState?.showSnackBar(
-      SnackBar(content: Text('「${payload?.feature ?? '该功能'}」下期见')),
-    );
+    showDemoSnackBar('「${payload?.feature ?? '该功能'}」下期见');
   });
   EmKit.instance.events.on(EventNames.feedback, (event) {
     final payload = event.payload as FeedbackPayload?;
     if (payload != null) {
-      appMessengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text(payload.messageKey)),
-      );
+      showDemoSnackBar(payload.messageKey);
     }
+  });
+  // 监听需要宿主或插件接入的自定义能力事件（如媒体/文件选择占位），避免点击无反馈
+  EmKit.instance.events.on(EventNames.featureCustom, (event) {
+    final payload = event.payload as FeatureCustomPayload?;
+    final actionLabel = switch (payload?.actionId) {
+      'media.pickImage' => '相册选图',
+      'media.capture' => '拍摄照片',
+      'media.pickVideo' => '选择视频',
+      'file.pick' => '选择文件',
+      'voice.record' => '语音录制',
+      'location.view' => '查看位置',
+      _ => payload?.actionId ?? '该能力',
+    };
+    showDemoSnackBar('「$actionLabel」需由宿主或插件接入原生选择器');
   });
 
   runApp(const FlutterDemoApp());
@@ -243,7 +265,9 @@ class _DemoLoginPageState extends State<DemoLoginPage> {
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+              // 滑动收起键盘并收紧上下内边距，避免小屏设备（如 iPhone 13 mini）键盘弹出遮挡登录按钮
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 400),
                 child: Column(
