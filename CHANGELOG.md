@@ -1,5 +1,17 @@
 # 更新日志（CHANGELOG）
 
+## 0.2.2 - 2026-12-20
+
+- **修改人**：Flutter 端富媒体气泡同步工程师（Antigravity）
+- **修改时间**：2026-12-20
+- **修改版本**：`0.2.2+4`（由 `0.2.1+3` 升级）
+- **修改内容**：
+  1. **同步升级 `emkit` 至 `0.2.2`**：接入居中时间分组条以及微信风视频三态气泡、文件卡片、纯净圆角图片与声波律动语音条。
+  2. **位置地图卡片扩展点示范（`lib/main.dart`）**：
+     - 新增 `configureDemoLocationCard`，通过 `addBeforeSendMiddleware` 与 `addAfterReceiveMiddleware` 为 `location` 消息自动写入/补齐 `ext['thumbnailUrl']`（指向 `${EasemobConfig.serverDemoBaseUrl}/api/mock-map?...`，iOS/桌面为 `http://127.0.0.1:3000/api/mock-map?...`）。
+     - 通过 `registerMessageRenderer(MessageTypeIds.location, ...)` 注册微信风位置地图卡片 `DemoLocationBubble`（上方名称+地址，下方 110px 静态地图 PNG 预览），并覆盖 `Ops.locationView` 展示位置详情弹窗。
+  3. **测试与构建验证**：补充位置地图卡片中间件与渲染器 Widget 测试，`flutter analyze` 0 issues，`flutter test` 3/3 全通过，`flutter build ios --simulator --no-codesign` 构建通过。
+
 ## 0.2.1 - 2026-12-20
 
 - **修改人**：Flutter 端测试与研发（Antigravity）

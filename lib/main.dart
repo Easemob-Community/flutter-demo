@@ -43,7 +43,10 @@ Future<void> main() async {
     },
   );
 
-  // 4. 宿主统一处理 kit 抛出的后续期功能提示与反馈事件（kit 不直接弹 Toast）
+  // 4. 位置地图卡片扩展点示范：beforeSend/afterReceive 写入 ext['thumbnailUrl'] + 自定义地图卡片渲染器
+  configureDemoLocationCard(EmKit.instance);
+
+  // 5. 宿主统一处理 kit 抛出的后续期功能提示与反馈事件（kit 不直接弹 Toast）
   void showDemoSnackBar(String text) {
     final messenger = appMessengerKey.currentState;
     messenger?.clearSnackBars();
@@ -927,6 +930,220 @@ class _DemoProfilePageState extends State<DemoProfilePage> {
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
                 onPressed: _confirmLogout,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 生成指向本地 server-demo `/api/mock-map` 的静态地图 PNG 地址。
+String buildDemoMockMapUrl(Location loc, {String? baseUrl}) {
+  final effectiveBase = baseUrl ?? EasemobConfig.serverDemoBaseUrl;
+  final encodedName = Uri.encodeComponent(loc.name ?? '位置');
+  return '$effectiveBase/api/mock-map?lat=${loc.latitude}&lng=${loc.longitude}&name=$encodedName';
+}
+
+/// 为位置消息复制并补齐 `ext['thumbnailUrl']` 字段。
+Message _ensureLocationThumbnailExt(Message message, {String? baseUrl}) {
+  if (message.type != MessageType.location || message.location == null) {
+    return message;
+  }
+  final existingThumb = message.ext['thumbnailUrl'];
+  if (existingThumb != null && existingThumb.isNotEmpty) {
+    return message;
+  }
+  final nextExt = Map<String, String>.from(message.ext)
+    ..['thumbnailUrl'] = buildDemoMockMapUrl(
+      message.location!,
+      baseUrl: baseUrl,
+    );
+  return Message(
+    messageId: message.messageId,
+    localId: message.localId,
+    conversationId: message.conversationId,
+    conversationType: message.conversationType,
+    from: message.from,
+    to: message.to,
+    type: message.type,
+    text: message.text,
+    attachment: message.attachment,
+    location: message.location,
+    card: message.card,
+    timestamp: message.timestamp,
+    localTimestamp: message.localTimestamp,
+    status: message.status,
+    direction: message.direction,
+    ext: Map<String, String>.unmodifiable(nextExt),
+  );
+}
+
+/// 注册 Demo 位置地图卡片扩展点（beforeSend / afterReceive + 自定义地图卡片渲染器 + location.view 弹窗）。
+void configureDemoLocationCard(EmKit kit, {String? mapBaseUrl}) {
+  // 发送前自动写入 ext['thumbnailUrl']，确保对端可直接渲染地图缩略图
+  kit.addBeforeSendMiddleware((message) async {
+    return _ensureLocationThumbnailExt(message, baseUrl: mapBaseUrl);
+  });
+
+  // 接收后兜底补齐 ext['thumbnailUrl']，兼容未携带缩略图的对端位置消息
+  kit.addAfterReceiveMiddleware((message) async {
+    return _ensureLocationThumbnailExt(message, baseUrl: mapBaseUrl);
+  });
+
+  // 注册微信风格位置地图卡片渲染器（发送方与接收方统一展示）
+  kit.registerMessageRenderer(MessageTypeIds.location, (context, message) {
+    final loc = message.location;
+    if (loc == null) {
+      return const SizedBox.shrink();
+    }
+    final thumb = (message.ext['thumbnailUrl']?.isNotEmpty ?? false)
+        ? message.ext['thumbnailUrl']!
+        : buildDemoMockMapUrl(loc, baseUrl: mapBaseUrl);
+    return DemoLocationBubble(
+      messageId: message.messageId,
+      title: (loc.name?.isNotEmpty ?? false) ? loc.name! : '示例位置',
+      address: (loc.address?.isNotEmpty ?? false)
+          ? loc.address!
+          : '${loc.latitude.toStringAsFixed(4)}, ${loc.longitude.toStringAsFixed(4)}',
+      thumbnailUrl: thumb,
+      onTap: () {
+        unawaited(
+          kit.run(
+            Ops.locationView,
+            LocationViewInput(location: loc, messageId: message.messageId),
+          ),
+        );
+      },
+    );
+  });
+
+  // 覆盖 Ops.locationView 展示位置详情弹窗
+  kit.override(Ops.locationView, (LocationViewInput input) async {
+    final ctx = appNavigatorKey.currentContext;
+    if (ctx == null) return;
+    final loc = input.location;
+    await showDialog<void>(
+      context: ctx,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('位置详情'),
+        content: Text(
+          '${loc.name ?? '位置'}\n'
+          '${loc.address ?? ''}\n'
+          '(${loc.latitude.toStringAsFixed(4)}, ${loc.longitude.toStringAsFixed(4)})',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  });
+}
+
+/// 微信风格位置消息地图卡片：上方名称与地址，下方展示 ext['thumbnailUrl'] 地图 PNG 预览。
+class DemoLocationBubble extends StatelessWidget {
+  /// 消息 ID（用于测试 Key 定位）
+  final String messageId;
+
+  /// 位置主标题
+  final String title;
+
+  /// 位置详细地址或经纬度文本
+  final String address;
+
+  /// 地图缩略图 URL（指向 server-demo `/api/mock-map`）
+  final String thumbnailUrl;
+
+  /// 点击卡片回调
+  final VoidCallback? onTap;
+
+  const DemoLocationBubble({
+    super.key,
+    required this.messageId,
+    required this.title,
+    required this.address,
+    required this.thumbnailUrl,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: Key('demo_location_bubble_$messageId'),
+      onTap: onTap,
+      child: Container(
+        width: 230,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: EmColors.line, width: 0.8),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 上方：位置名称与详细地址
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: EmColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    address,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: EmColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // 下方：110px 静态地图 PNG 预览
+            SizedBox(
+              width: double.infinity,
+              height: 110,
+              child: Image.network(
+                thumbnailUrl,
+                key: Key('demo_location_map_img_$messageId'),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  color: EmColors.soft,
+                  alignment: Alignment.center,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.location_on_rounded,
+                        color: EmColors.brand,
+                        size: 20,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        '地图预览',
+                        style: TextStyle(fontSize: 12, color: EmColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
